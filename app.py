@@ -1,4 +1,4 @@
-"""Facebook AI Comment Reader — comment-level deletion and Excel audit trail."""
+"""Zamówienia z Facebooka – AI. Prototyp 1, polska wersja językowa."""
 import hashlib
 import io
 import json
@@ -375,7 +375,7 @@ def read_excel(upload):
     if "text" not in df.columns:
 
         raise ValueError(
-            "Missing 'text' column in the spreadsheet"
+            "Brak kolumny 'text' w arkuszu Excel"
         )
 
     # Keep Facebook identity information.
@@ -491,7 +491,7 @@ def price_to_pence(value):
         return None
     amount = Decimal(str(value).strip().replace("£", "").replace(" ", "").replace(",", "."))
     if not amount.is_finite() or amount < 0 or amount != amount.quantize(Decimal("0.01")):
-        raise ValueError("Price must be non-negative and have at most two decimal places")
+        raise ValueError("Cena musi być nieujemna i mieć najwyżej dwa miejsca po przecinku")
     return int(amount * 100)
 
 
@@ -504,20 +504,20 @@ def compile_products(raw_products, *, require_price=True):
     """Return clean products and configuration errors. Never guess variants."""
     products, errors = [], []
     if not raw_products:
-        return [], ["Add at least one item."]
+        return [], ["Dodaj co najmniej jeden produkt."]
     seen_names, seen_ids = set(), set()
     for index, raw in enumerate(raw_products, 1):
-        label = f"Item {index}"
+        label = f"Produkt {index}"
         product_id = str(raw.get("id") or "").strip()
         if not product_id or product_id in seen_ids:
-            errors.append(f"{label}: missing or duplicate item ID.")
+            errors.append(f"{label}: brak identyfikatora produktu lub identyfikator się powtarza.")
         seen_ids.add(product_id)
         name = str(raw.get("name") or "").strip()
         if not name and len(raw_products) > 1:
-            errors.append(f"{label}: enter a distinct name for each product in a multiple-item post.")
+            errors.append(f"{label}: wpisz inną nazwę dla każdego produktu w poście z wieloma produktami.")
         name = name or "Produkt z posta"
         if simplify(name) in seen_names:
-            errors.append(f"{label}: product names must be unique.")
+            errors.append(f"{label}: nazwy produktów nie mogą się powtarzać.")
         seen_names.add(simplify(name))
         raw_price = raw.get("price")
         price = None
@@ -526,9 +526,9 @@ def compile_products(raw_products, *, require_price=True):
             if pence is not None:
                 price = f"{pence // 100}.{pence % 100:02d}"
             elif require_price:
-                errors.append(f"{label}: enter a selling price (0 for a free item).")
+                errors.append(f"{label}: wpisz cenę sprzedaży (0 dla produktu bezpłatnego).")
         except (InvalidOperation, ValueError):
-            errors.append(f"{label}: enter a valid non-negative price, e.g. 14.50.")
+            errors.append(f"{label}: wpisz poprawną, nieujemną cenę, np. 14,50.")
         has_colours = bool(raw.get("has_colours"))
         has_sizes = bool(raw.get("has_sizes"))
         variants = []
@@ -538,22 +538,22 @@ def compile_products(raw_products, *, require_price=True):
                 colour = str(row.get("colour") or "").strip()
                 key = standard_colour(colour)
                 if not key:
-                    errors.append(f"{label}, colour {row_index}: enter a colour.")
+                    errors.append(f"{label}, kolor {row_index}: wpisz kolor.")
                     continue
                 if key in seen_colours:
-                    errors.append(f"{label}: duplicate colour '{colour}'.")
+                    errors.append(f"{label}: kolor '{colour}' się powtarza.")
                     continue
                 seen_colours.add(key)
                 sizes = split_sizes(row.get("sizes")) if has_sizes else []
                 if has_sizes and not sizes:
-                    errors.append(f"{label}: enter available sizes for {colour}.")
+                    errors.append(f"{label}: wpisz dostępne rozmiary dla koloru {colour}.")
                 variants.append({"colour": colour, "sizes": sizes})
             if not variants:
-                errors.append(f"{label}: enter at least one colour.")
+                errors.append(f"{label}: wpisz co najmniej jeden kolor.")
         else:
             sizes = split_sizes(raw.get("sizes")) if has_sizes else []
             if has_sizes and not sizes:
-                errors.append(f"{label}: enter available sizes.")
+                errors.append(f"{label}: wpisz dostępne rozmiary.")
             variants.append({"colour": None, "sizes": sizes})
         products.append({
             "id": product_id, "name": name,
@@ -566,37 +566,37 @@ def compile_products(raw_products, *, require_price=True):
 
 def validate_item(item, products):
     if not isinstance(item, dict):
-        return None, "Invalid item data"
+        return None, "Nieprawidłowe dane produktu"
     product_id = str(item.get("product_id") or "").strip()
     if not product_id:
-        return None, "Product not identified"
+        return None, "Nie rozpoznano produktu"
     product = next((p for p in products if p["id"] == product_id), None)
     if product is None:
-        return None, f"Unknown product ID: {product_id}"
+        return None, f"Nieznany identyfikator produktu: {product_id}"
     quantity = item.get("quantity")
     if type(quantity) is not int or quantity < 1:
-        return None, "Missing or invalid quantity"
+        return None, "Brak ilości lub nieprawidłowa ilość"
     colour = str(item.get("colour") or "").strip()
     size = standard_size(item.get("size"))
     if product["has_colours"]:
         if not colour:
-            return None, f"{product['name']}: missing colour"
+            return None, f"{product['name']}: brak koloru"
         variant = next((v for v in product["variants"] if standard_colour(v["colour"]) == standard_colour(colour)), None)
         if variant is None:
-            return None, f"{product['name']}: colour '{colour}' not advertised"
+            return None, f"{product['name']}: kolor '{colour}' nie jest dostępny w ofercie"
         colour = variant["colour"]
     else:
         if colour:
-            return None, f"{product['name']}: unexpected colour '{colour}' (no colour options)"
+            return None, f"{product['name']}: nieoczekiwany kolor '{colour}' (produkt bez wyboru koloru)"
         variant = product["variants"][0]
         colour = ""
     if product["has_sizes"]:
         if not size:
-            return None, f"{product['name']}: missing size"
+            return None, f"{product['name']}: brak rozmiaru"
         if size not in variant["sizes"]:
-            return None, f"{product['name']}: size '{size}' not advertised for {colour or 'this item'}"
+            return None, f"{product['name']}: rozmiar '{size}' niedostępny dla: {colour or 'tego produktu'}"
     elif size:
-        return None, f"{product['name']}: unexpected size '{size}' (no size options)"
+        return None, f"{product['name']}: nieoczekiwany rozmiar '{size}' (produkt bez wyboru rozmiaru)"
     return {"Product": product["name"], "Colour": colour, "Size": size, "Quantity": quantity}, None
 
 
@@ -612,7 +612,7 @@ def classify(client, model, description, comment, products):
         text_format=Interpretation,
     )
     if response.output_parsed is None:
-        raise RuntimeError("The AI did not return a structured interpretation")
+        raise RuntimeError("AI nie zwróciła interpretacji w wymaganym formacie")
     return response.output_parsed
 
 
@@ -640,6 +640,74 @@ MONEY_COLUMNS = {"Removed value (£)", "Unit price (£)", "Line total (£)", "Cu
 BLOCKED_MANUAL_CATEGORIES = {"change", "cancellation"}
 
 
+# --------------------------------------------------
+# Polish presentation / export labels (internal schema stays unchanged)
+# --------------------------------------------------
+POLISH_COLUMNS = {
+    "Customer Key": "Klucz klienta", "Customer ID": "ID klienta",
+    "Customer": "Klient", "Profile URL": "Link do profilu",
+    "Identity Source": "Źródło identyfikacji", "Product": "Produkt",
+    "Item Description": "Opis produktu", "Size": "Rozmiar", "Colour": "Kolor",
+    "Quantity": "Ilość", "Comment ID": "ID komentarza", "Comment Time": "Data i godzina komentarza",
+    "Comment URL": "Link do komentarza", "Comment": "Komentarz",
+    "Approval Source": "Sposób zatwierdzenia", "Unit price (£)": "Cena za sztukę (£)",
+    "Line total (£)": "Wartość pozycji (£)", "Customer total (£)": "Suma klienta (£)",
+    "Category": "Kategoria", "Question": "Pytanie", "Reason": "Powód weryfikacji",
+    "AI Explanation": "Wyjaśnienie AI", "Customer Profile URL": "Link do profilu klienta",
+    "Product Ordered": "Zamówiony produkt", "Timestamp": "Data i godzina",
+    "Total value (£)": "Łączna wartość (£)", "Facebook Profile": "Profil na Facebooku",
+    "Products ordered": "Zamówione produkty", "Total units": "Łączna liczba sztuk",
+    "Total spend (£)": "Łączna wartość zakupów (£)", "Unpriced units": "Sztuki bez ceny",
+    "Known subtotal (£)": "Suma znanych cen (£)", "Comment Key": "Klucz komentarza",
+    "Deleted from": "Usunięto z", "Deletion reason": "Powód usunięcia",
+    "Deleted at (UTC)": "Data usunięcia (UTC)", "Products": "Produkty",
+    "Removed units": "Usunięte sztuki", "Removed value (£)": "Usunięta wartość (£)",
+    "Previous review reason": "Poprzedni powód weryfikacji",
+    "Original AI items": "Oryginalne pozycje AI", "Last selected items": "Ostatnio wybrane pozycje",
+    "Packed": "Spakowano",
+    # Imported comments and AI interpretation diagnostics.
+    "text": "Treść komentarza", "author_name": "Nazwa autora", "author_id": "ID autora",
+    "author_profile_url": "Link do profilu autora", "id": "ID komentarza (źródło)",
+    "comment_url": "Link do komentarza (źródło)", "comment_time": "Data i godzina komentarza (źródło)",
+    "created_time": "Data utworzenia", "timestamp": "Znacznik czasu",
+    "customer_key": "Klucz klienta (źródło)", "customer_id": "ID klienta (źródło)",
+    "identity_source": "Źródło identyfikacji (komentarz)", "category": "Kategoria AI",
+    "items": "Pozycje AI", "question": "Pytanie AI", "explanation": "Wyjaśnienie interpretacji AI",
+    "needs_review": "Wymaga weryfikacji", "uncertainty_reason": "Powód niepewności AI",
+}
+POLISH_SHEETS = {
+    "Supplier Summary": "Zamówienia do dostawcy", "Customer Orders": "Zamówienia klientów",
+    "Needs Review": "Do weryfikacji", "Customer Summary": "Podsumowanie klientów",
+    "Order Details": "Szczegóły zamówień", "Deleted Orders": "Usunięte zamówienia",
+}
+POLISH_CATEGORIES = {
+    "order": "Zamówienie", "question": "Pytanie", "ambiguous": "Niejednoznaczne",
+    "change": "Zmiana zamówienia", "cancellation": "Anulowanie zamówienia",
+    "other": "Inny komentarz", "error": "Błąd AI", "unknown": "Nieznana",
+}
+POLISH_IDENTITIES = {"Facebook author ID": "ID autora na Facebooku", "Profile URL": "Link do profilu", "Unverified": "Niezweryfikowane"}
+POLISH_VALUES = {
+    "Category": POLISH_CATEGORIES, "category": POLISH_CATEGORIES,
+    "Identity Source": POLISH_IDENTITIES, "identity_source": POLISH_IDENTITIES,
+    "Approval Source": {"Automatic": "Automatyczne", "Manual": "Ręczne"},
+    "Deleted from": {"Approved orders": "Zatwierdzone zamówienia", "Needs Review": "Do weryfikacji"},
+    "needs_review": {True: "Tak", False: "Nie"},
+}
+POLISH_TOTAL_LABELS = {
+    "Total order value": "Łączna wartość zamówień",
+    "Total order value (incomplete)": "Łączna wartość zamówień (niepełna)",
+}
+
+
+def polish_frame(frame):
+    """Localize a copy, preserving customer text, IDs, prices and internal data."""
+    frame = pd.DataFrame(frame).copy()
+    for column, mapping in POLISH_VALUES.items():
+        if column in frame.columns:
+            frame[column] = frame[column].map(lambda value: mapping.get(value, value))
+    return frame.rename(columns=POLISH_COLUMNS)
+
+
 def unique_results(results):
     """One stable key per comment, including comments with no Facebook ID."""
     seen = set()
@@ -656,7 +724,7 @@ def parse_items(value):
     if isinstance(value, str):
         value = json.loads(value)
     if not isinstance(value, list) or not value:
-        raise ValueError("Missing or invalid item data")
+        raise ValueError("Brak danych produktu lub nieprawidłowe dane")
     return value
 
 
@@ -665,11 +733,11 @@ def validate_order_items(items, products):
     try:
         items = parse_items(items)
     except (ValueError, TypeError):
-        return [], ["Missing or invalid item data"]
+        return [], ["Brak danych produktu lub nieprawidłowe dane"]
     for index, item in enumerate(items, 1):
         accepted, error = validate_item(item, products)
         if error:
-            problems.append(f"Item {index}: {error}")
+            problems.append(f"Produkt {index}: {error}")
         else:
             validated.append(accepted)
     return validated, problems
@@ -693,27 +761,27 @@ def quantity_size_problems(comment, validated):
             continue
         matching = sum(item["Quantity"] for item in validated if item["Size"] == requested)
         if matching < count or (len(matches) == 1 and len(validated) == 1 and matching != count):
-            return [f"Explicit quantity/size request ({count} × {requested}) does not match extracted items"]
+            return [f"Podana ilość lub rozmiar ({count} × {requested}) nie zgadza się z rozpoznanymi pozycjami"]
     return []
 
 
 def automatic_decision(entry, products):
     category = str(entry.get("category") or "unknown").strip().lower()
     reasons = {
-        "question": "Customer question", "ambiguous": "Unclear order / choice",
-        "change": "Order change request", "cancellation": "Cancellation request",
-        "other": "Other comment", "error": "AI processing error",
+        "question": "Pytanie klienta", "ambiguous": "Niejednoznaczne zamówienie lub wybór",
+        "change": "Prośba o zmianę zamówienia", "cancellation": "Prośba o anulowanie zamówienia",
+        "other": "Inny komentarz", "error": "Błąd analizy AI",
     }
     if category != "order":
-        return [], [reasons.get(category, "Unrecognised category")]
+        return [], [reasons.get(category, "Nierozpoznana kategoria")]
     validated, problems = validate_order_items(entry.get("items", []), products)
     if not problems:
         problems.extend(quantity_size_problems(entry.get("text"), validated))
     if entry.get("needs_review") is not False:
-        problems.append("Order flagged by AI for review")
+        problems.append("AI oznaczyła zamówienie do weryfikacji")
     uncertainty = str(entry.get("uncertainty_reason") or "").strip()
     if uncertainty:
-        problems.append(f"Unresolved AI uncertainty: {uncertainty}")
+        problems.append(f"Nierozstrzygnięta wątpliwość AI: {uncertainty}")
     return validated, problems
 
 
@@ -721,8 +789,8 @@ def pending_order_decision(entry, products, comment_key, manual_flags):
     """Original AI decision plus a persistent user flag (never mutate AI data)."""
     validated, problems = automatic_decision(entry, products)
     if comment_key in manual_flags:
-        reason = manual_flags[comment_key].get("reason") or "Returned to review by user"
-        problems.append(f"Manually flagged by user: {reason}")
+        reason = manual_flags[comment_key].get("reason") or "Przywrócono do weryfikacji przez użytkownika"
+        problems.append(f"Oznaczono ręcznie do weryfikacji: {reason}")
     return validated, problems
 
 
@@ -737,7 +805,7 @@ def effective_order_decision(entry, products, comment_key, approvals, manual_fla
             validated, problems = corrected, []
             approval_source = "Manual"
         else:
-            problems.extend(f"Manual approval: {error}" for error in manual_errors)
+            problems.extend(f"Ręczne zatwierdzenie: {error}" for error in manual_errors)
     return validated, problems, approval_source
 
 
@@ -749,7 +817,7 @@ def format_customer_products(group):
         options = ", ".join(str(v) for v in (colour, size) if pd.notna(v) and str(v))
         label = f"{quantity} × {name}" + (f" ({options})" if options else "")
         values = variants["_line_pence"].tolist()
-        amount = "Price missing" if any(v is None for v in values) else f"£{pounds(sum(values)):,.2f}"
+        amount = "Brak ceny" if any(v is None for v in values) else f"£{pounds(sum(values)):,.2f}"
         lines.append(f"{label} — {amount}")
     # A semicolon-separated list remains readable in Streamlit's single-line cells.
     return "; ".join(lines)
@@ -860,18 +928,18 @@ def sales_overview(customer_totals):
 def approve_review_order(results, products, approvals, comment_key, items, manual_flags=None, deleted_orders=None):
     """Validate and save exactly one replacement for a pending comment."""
     if comment_key in (deleted_orders or {}):
-        return "This comment has been deleted."
+        return "Ten komentarz został usunięty."
     if comment_key in approvals:
-        return "This comment is already manually approved. Undo it first."
+        return "Ten komentarz został już zatwierdzony ręcznie. Najpierw cofnij zatwierdzenie."
     entry = dict(unique_results(results)).get(comment_key)
     if entry is None:
-        return "Comment not found."
+        return "Nie znaleziono komentarza."
     if str(entry.get("category") or "").strip().lower() in BLOCKED_MANUAL_CATEGORIES:
-        return "Changes and cancellations cannot be added as new orders."
+        return "Zmian i anulowań nie można dodawać jako nowych zamówień."
     if not pending_order_decision(entry, products, comment_key, manual_flags or {})[1]:
-        return "This comment is already automatically approved."
+        return "Ten komentarz został już zatwierdzony automatycznie."
     if not isinstance(items, list):
-        return "Manual order items must be a list."
+        return "Pozycje zamówienia ręcznego muszą mieć formę listy."
     _, errors = validate_order_items(items, products)
     if errors:
         return "; ".join(errors)
@@ -896,16 +964,16 @@ def return_order_to_review(results, products, approvals, manual_flags, comment_k
     as a correction-form suggestion; the original AI output is never edited.
     """
     if comment_key in (deleted_orders or {}):
-        return "This comment has been deleted."
+        return "Ten komentarz został usunięty."
     entry = dict(unique_results(results)).get(comment_key)
     if entry is None:
-        return "Comment not found."
+        return "Nie znaleziono komentarza."
     validated, problems, source = effective_order_decision(entry, products, comment_key, approvals, manual_flags)
     if problems or not validated:
-        return "This comment is not currently approved."
+        return "Ten komentarz nie jest obecnie zatwierdzony."
     items = approvals[comment_key] if source == "Manual" else parse_items(entry.get("items", []))
     manual_flags[comment_key] = {
-        "reason": str(reason or "").strip() or "Returned to review by user",
+        "reason": str(reason or "").strip() or "Przywrócono do weryfikacji przez użytkownika",
         "items": [{field: item.get(field) for field in ("product_id", "colour", "size", "quantity")} for item in items],
     }
     approvals.pop(comment_key, None)
@@ -919,17 +987,17 @@ def delete_order(results, products, approvals, manual_flags, deleted_orders, com
     them without assigning a monetary value. Deleted comments cannot reappear
     through the approval or return-to-review controls during this analysis.
     """
-    reason = str(reason or "").strip() or "No reason provided"
+    reason = str(reason or "").strip() or "Nie podano powodu"
     if comment_key in deleted_orders:
-        return "This comment has already been deleted."
+        return "Ten komentarz został już usunięty."
     entry = dict(unique_results(results)).get(comment_key)
     if entry is None:
-        return "Comment not found."
+        return "Nie znaleziono komentarza."
     validated, problems, source = effective_order_decision(entry, products, comment_key, approvals, manual_flags)
     approved = bool(validated) and not problems
     location = "Approved orders" if approved else "Needs Review"
     if expected_source is not None and expected_source != location:
-        return "The comment status has changed. Select it again."
+        return "Status komentarza się zmienił. Wybierz go ponownie."
     original_items = entry.get("items", [])
     selected_items = approvals.get(comment_key, manual_flags.get(comment_key, {}).get("items", original_items))
     def serialise(value):
@@ -947,7 +1015,7 @@ def delete_order(results, products, approvals, manual_flags, deleted_orders, com
             label = f'{i["Quantity"]} × {i["Product"]}' + (f" ({options})" if options else "")
             if descriptions[i["Product"]]:
                 label += f' — {descriptions[i["Product"]]}'
-            label += " — Price missing" if line_value is None else f" — £{pounds(line_value):,.2f}"
+            label += " — Brak ceny" if line_value is None else f" — £{pounds(line_value):,.2f}"
             labels.append(label)
         product_text = "; ".join(labels)
     else:
@@ -964,10 +1032,10 @@ def delete_order(results, products, approvals, manual_flags, deleted_orders, com
             pid = str(i.get("product_id") or "")
             options = ", ".join(str(v) for v in (i.get("colour"), i.get("size")) if v)
             quantity = i.get("quantity")
-            label = f'{quantity if quantity is not None else "?"} × {names.get(pid, pid or "Unidentified product")}'
+            label = f'{quantity if quantity is not None else "?"} × {names.get(pid, pid or "Nierozpoznany produkt")}'
             labels.append(label + (f" ({options})" if options else ""))
         if labels:
-            product_text = "Unconfirmed: " + "; ".join(labels)
+            product_text = "Niepotwierdzone: " + "; ".join(labels)
     record = {
         "Comment Key": comment_key, "Customer ID": entry.get("customer_id") or f"UNKNOWN-{comment_key}",
         "Customer": entry.get("author_name") or "", "Profile URL": entry.get("author_profile_url") or "",
@@ -1025,8 +1093,9 @@ def export_orders_excel(summary, details, review, customer_summary, customer_tot
         for name, frame in [("Supplier Summary", summary), ("Customer Orders", customer_orders_view(customer_totals)),
                             ("Needs Review", review), ("Customer Summary", customer_summary),
                             ("Order Details", details), ("Deleted Orders", deleted_orders_table(deleted_orders))]:
-            excel_safe(frame).to_excel(writer, sheet_name=name, index=False)
-            sheet = writer.sheets[name]
+            sheet_name = POLISH_SHEETS[name]
+            excel_safe(polish_frame(frame)).to_excel(writer, sheet_name=sheet_name, index=False)
+            sheet = writer.sheets[sheet_name]
             for index, column in enumerate(frame.columns, 1):
                 if column in MONEY_COLUMNS:
                     for row in range(2, sheet.max_row + 1):
@@ -1035,7 +1104,7 @@ def export_orders_excel(summary, details, review, customer_summary, customer_tot
                 from openpyxl.styles import Font
                 total = sales_overview(customer_totals)["total_sales_value"]
                 row = sheet.max_row + 2
-                label = sheet.cell(row, 1, "Total order value" if total is not None else "Total order value (incomplete)")
+                label = sheet.cell(row, 1, POLISH_TOTAL_LABELS["Total order value" if total is not None else "Total order value (incomplete)"])
                 label.font = Font(bold=True)
                 cell = sheet.cell(row, list(frame.columns).index("Total value (£)") + 1, total)
                 cell.number_format = '"£"#,##0.00'
@@ -1044,7 +1113,7 @@ def export_orders_excel(summary, details, review, customer_summary, customer_tot
 
 
 def money_column_config():
-    return {column: st.column_config.NumberColumn(column, format="£%.2f") for column in MONEY_COLUMNS}
+    return {POLISH_COLUMNS[column]: st.column_config.NumberColumn(POLISH_COLUMNS[column], format="£%.2f") for column in MONEY_COLUMNS}
 
 
 # --------------------------------------------------
@@ -1062,9 +1131,9 @@ def remove_product(number):
 
 
 def product_inputs():
-    st.subheader("📋 Post & Product Information")
-    st.caption("Enter each advertised item manually. Enable only the options that apply to that item.")
-    description = st.text_area("Original Facebook post description (optional)", height=120,
+    st.subheader("📋 Informacje o poście i produktach")
+    st.caption("Wprowadź ręcznie każdy oferowany produkt. Zaznacz tylko opcje, które go dotyczą.")
+    description = st.text_area("Oryginalny opis posta na Facebooku (opcjonalnie)", height=120,
                                placeholder="Czarna m,l,xl,2xl,3xl\nKhaki m,2xl,3xl\n£14,50")
     if "product_ids" not in st.session_state:
         st.session_state["product_ids"] = [1]
@@ -1075,47 +1144,47 @@ def product_inputs():
         product_id = f"ITEM-{number:03d}"
         with st.container(border=True):
             heading, action = st.columns([4, 1])
-            heading.markdown(f"**Item {index} — {product_id}**")
-            action.button("Remove item", key=f"{key}_remove", disabled=len(st.session_state["product_ids"]) == 1,
+            heading.markdown(f"**Produkt {index} — {product_id}**")
+            action.button("Usuń produkt", key=f"{key}_remove", disabled=len(st.session_state["product_ids"]) == 1,
                           on_click=remove_product, args=(number,))
-            name = st.text_input("Item name", key=f"{key}_name", placeholder="e.g. Parka damska",
-                                 help="Optional for a single item; required and unique for multiple items.")
-            item_description = st.text_area("Item description (optional)", key=f"{key}_description", height=80)
-            price = st.text_input("Price (£, required)", key=f"{key}_price", placeholder="14.50",
-                                  help="Selling price per unit. Enter 0 only for a free item.")
+            name = st.text_input("Nazwa produktu", key=f"{key}_name", placeholder="np. parka damska",
+                                 help="Opcjonalna przy jednym produkcie; wymagana i niepowtarzalna przy kilku produktach.")
+            item_description = st.text_area("Opis produktu (opcjonalnie)", key=f"{key}_description", height=80)
+            price = st.text_input("Cena (£, wymagana)", key=f"{key}_price", placeholder="14.50",
+                                  help="Cena sprzedaży za sztukę. Wpisz 0 tylko dla produktu bezpłatnego.")
             c1, c2 = st.columns(2)
-            has_colours = c1.checkbox("This item has colour options", value=True, key=f"{key}_colours")
-            has_sizes = c2.checkbox("This item has size options", value=True, key=f"{key}_sizes")
+            has_colours = c1.checkbox("Produkt z wyborem koloru", value=True, key=f"{key}_colours")
+            has_sizes = c2.checkbox("Produkt z wyborem rozmiaru", value=True, key=f"{key}_sizes")
             variants, sizes = [], ""
             if has_colours:
-                count = st.number_input("Number of colours", min_value=1, max_value=100, value=1,
+                count = st.number_input("Liczba kolorów", min_value=1, max_value=100, value=1,
                                         step=1, key=f"{key}_colour_count")
                 for row in range(int(count)):
                     if has_sizes:
                         colour_col, size_col = st.columns([1, 2])
-                        colour = colour_col.text_input(f"Colour {row + 1}", key=f"{key}_colour_{row}", placeholder="Czarna")
-                        available = size_col.text_input(f"Available sizes for colour {row + 1}", key=f"{key}_sizes_{row}",
+                        colour = colour_col.text_input(f"Kolor {row + 1}", key=f"{key}_colour_{row}", placeholder="Czarna")
+                        available = size_col.text_input(f"Dostępne rozmiary dla koloru {row + 1}", key=f"{key}_sizes_{row}",
                                                         placeholder="M, L, XL, 2XL, 3XL")
                     else:
-                        colour = st.text_input(f"Colour {row + 1}", key=f"{key}_colour_{row}", placeholder="Czarna")
+                        colour = st.text_input(f"Kolor {row + 1}", key=f"{key}_colour_{row}", placeholder="Czarna")
                         available = ""
                     variants.append({"colour": colour, "sizes": available})
             elif has_sizes:
-                sizes = st.text_input("Available sizes", key=f"{key}_size_only", placeholder="36, 37, 38, 39")
+                sizes = st.text_input("Dostępne rozmiary", key=f"{key}_size_only", placeholder="36, 37, 38, 39")
             else:
-                st.info("Standard product: no colour or size selection required.")
+                st.info("Produkt standardowy: nie wymaga wyboru koloru ani rozmiaru.")
             if has_sizes:
-                st.caption("Separate sizes with commas. A combined size such as 36/38 is one option.")
+                st.caption("Oddziel rozmiary przecinkami. Rozmiar łączony, np. 36/38, stanowi jedną opcję.")
             raw_products.append({"id": product_id, "name": name, "description": item_description, "price": price,
                                  "has_colours": has_colours, "has_sizes": has_sizes, "variants": variants, "sizes": sizes})
-    st.button("＋ Add another item", on_click=add_product)
+    st.button("＋ Dodaj kolejny produkt", on_click=add_product)
     products, errors = compile_products(raw_products)
     if errors:
-        st.caption("Complete the product fields before analysing comments.")
+        st.caption("Uzupełnij dane produktów przed analizą komentarzy.")
         for error in errors:
             st.warning(error)
     else:
-        st.success(f"{len(products)} item(s) ready for order validation.")
+        st.success(f"Liczba produktów gotowych do weryfikacji zamówień: {len(products)}.")
     return description, products, errors
 
 
@@ -1129,8 +1198,8 @@ def delete_order_controls(analysis, comment_key, prefix, expected_source, reason
     """Render only a red button; use the optional reason from the parent menu."""
     deleted = analysis.setdefault("deleted_orders", {})
     with st.container(key=f"delete_order_{prefix}"):
-        if st.button("Delete order", type="primary", key=f"{prefix}_delete_button",
-                     help="Immediately delete this entire comment and all its items. Recorded in Excel; no in-app restore."):
+        if st.button("Usuń zamówienie", type="primary", key=f"{prefix}_delete_button",
+                     help="Natychmiast usuwa cały komentarz wraz ze wszystkimi pozycjami. Usunięcie jest odnotowane w Excelu; nie można go cofnąć w aplikacji."):
             error = delete_order(analysis["results"], analysis["products"],
                                  analysis.setdefault("manual_approvals", {}), analysis.setdefault("manual_flags", {}),
                                  deleted, comment_key, reason, expected_source=expected_source)
@@ -1138,7 +1207,7 @@ def delete_order_controls(analysis, comment_key, prefix, expected_source, reason
                 st.error(error)
             else:
                 bump_review_revision(analysis, comment_key)
-                analysis["review_notice"] = "Comment deleted. All active totals updated; record saved in the Excel Deleted Orders sheet."
+                analysis["review_notice"] = "Komentarz usunięty. Zaktualizowano wszystkie aktywne sumy; wpis zostanie uwzględniony w arkuszu „Usunięte zamówienia”."
                 st.rerun()
                 return True
     return False
@@ -1159,37 +1228,37 @@ def return_to_review_controls(analysis):
         if not problems and items:
             approved[key] = (items, source)
     scope = f"return_{analysis['run_id']}"
-    with st.expander("Return approved orders to review", expanded=False):
-        st.caption("Select an original comment to return it to review or delete it. Both actions affect all its items; other comments from the same customer are unaffected.")
+    with st.expander("Przywróć zatwierdzone zamówienia do weryfikacji", expanded=False):
+        st.caption("Wybierz oryginalny komentarz, aby przywrócić go do weryfikacji lub usunąć. Obie czynności obejmują wszystkie jego pozycje, ale nie wpływają na inne komentarze tego klienta.")
         if not approved:
-            st.info("No approved orders to return to review.")
+            st.info("Brak zatwierdzonych zamówień do przywrócenia do weryfikacji.")
             return
         def label(key):
             entry = entries[key]
-            return f"{entry.get('author_name') or 'Unknown customer'} — {entry.get('text') or ''} [{key}]"
-        selected = st.selectbox("Select an approved comment", list(approved), index=None,
-                                format_func=label, placeholder="Choose a comment", key=f"{scope}_selected")
+            return f"{entry.get('author_name') or 'Nieznany klient'} — {entry.get('text') or ''} [{key}]"
+        selected = st.selectbox("Wybierz zatwierdzony komentarz", list(approved), index=None,
+                                format_func=label, placeholder="Wybierz komentarz", key=f"{scope}_selected")
         if selected not in approved:
             return
         entry = entries[selected]
         items, source = approved[selected]
-        st.write("Original comment:", entry.get("text") or "")
-        st.caption(f"Approval: {source} | Timestamp: {original_comment_time(entry) or 'Not available'}")
-        st.dataframe(pd.DataFrame(items)[["Product", "Colour", "Size", "Quantity"]],
+        st.write("Oryginalny komentarz:", entry.get("text") or "")
+        st.caption(f"Zatwierdzenie: {POLISH_VALUES['Approval Source'].get(source, source)} | Data i godzina: {original_comment_time(entry) or 'Brak danych'}")
+        st.dataframe(polish_frame(pd.DataFrame(items)[["Product", "Colour", "Size", "Quantity"]]),
                      hide_index=True, use_container_width=True)
-        st.caption(f"Returning this comment removes {sum(item['Quantity'] for item in items)} unit(s) across {len(items)} order line(s).")
+        st.caption(f"Przywrócenie komentarza do weryfikacji usunie z zatwierdzonych zamówień {sum(item['Quantity'] for item in items)} szt. (liczba pozycji: {len(items)}).")
         revision = analysis.get("review_revisions", {}).get(selected, 0)
         prefix = f"{scope}_{hashlib.sha256(selected.encode()).hexdigest()[:20]}_{revision}"
-        reason = st.text_input("Reason (optional)", placeholder="e.g. Incorrect size or product", key=f"{prefix}_reason")
+        reason = st.text_input("Powód (opcjonalnie)", placeholder="np. nieprawidłowy rozmiar lub produkt", key=f"{prefix}_reason")
         return_col, delete_col = st.columns([2, 3])
         with return_col:
-            if st.button("Return entire comment to review", key=f"{prefix}_button"):
+            if st.button("Przywróć cały komentarz do weryfikacji", key=f"{prefix}_button"):
                 error = return_order_to_review(results, products, approvals, flags, selected, reason, deleted)
                 if error:
                     st.error(error)
                 else:
                     bump_review_revision(analysis, selected)
-                    analysis["review_notice"] = "Comment returned to review. All order quantities and values have been updated."
+                    analysis["review_notice"] = "Komentarz przywrócony do weryfikacji. Zaktualizowano wszystkie ilości i wartości zamówień."
                     st.rerun()
                     return
         with delete_col:
@@ -1206,46 +1275,46 @@ def manual_review_controls(analysis, review):
     pending = [key for key in review.index if key in entries and key not in analysis.get("deleted_orders", {})]
     if not pending:
         return
-    st.markdown("**Review a comment**")
+    st.markdown("**Weryfikacja komentarza**")
     def label(key):
         entry = entries[key]
-        return f"{entry.get('author_name') or 'Unknown customer'} — {entry.get('text') or ''} [{key}]"
-    selected = st.selectbox("Select a comment to review", pending, format_func=label, key=f"{scope}_selected")
+        return f"{entry.get('author_name') or 'Nieznany klient'} — {entry.get('text') or ''} [{key}]"
+    selected = st.selectbox("Wybierz komentarz do weryfikacji", pending, format_func=label, placeholder="Wybierz komentarz", key=f"{scope}_selected")
     if selected not in pending:
         return
     entry = entries[selected]
-    st.write("Original comment:", entry.get("text") or "")
-    st.write("Review reason:", review.loc[selected, "Reason"])
+    st.write("Oryginalny komentarz:", entry.get("text") or "")
+    st.write("Powód weryfikacji:", review.loc[selected, "Reason"])
     revision = analysis.get("review_revisions", {}).get(selected, 0)
     prefix = f"{scope}_{hashlib.sha256(selected.encode()).hexdigest()[:20]}_{revision}"
     if str(entry.get("category") or "").strip().lower() in BLOCKED_MANUAL_CATEGORIES:
-        st.info("Changes and cancellations cannot be added as new purchases. Handle them separately or delete this comment.")
-        reason = st.text_input("Reason (optional)", placeholder="e.g. Already handled", key=f"{prefix}_reason")
+        st.info("Zmian i anulowań nie można dodawać jako nowych zakupów. Obsłuż je osobno lub usuń ten komentarz.")
+        reason = st.text_input("Powód (opcjonalnie)", placeholder="np. sprawa już załatwiona", key=f"{prefix}_reason")
         delete_order_controls(analysis, selected, prefix, "Needs Review", reason)
         return
     st.divider()
-    st.markdown("**Correct and add back an order**")
-    st.caption("Only approve a confirmed new purchase.")
+    st.markdown("**Popraw i dodaj zamówienie**")
+    st.caption("Zatwierdzaj wyłącznie potwierdzone nowe zamówienia.")
     try:
         suggested = parse_items(flags[selected]["items"] if selected in flags else entry.get("items", []))
     except (ValueError, TypeError):
         suggested = []
     revision = analysis.get("review_revisions", {}).get(selected, 0)
     prefix = f"{scope}_{hashlib.sha256(selected.encode()).hexdigest()[:20]}_{revision}"
-    count = st.number_input("Number of order lines", min_value=1, max_value=max(100, len(suggested)), step=1,
+    count = st.number_input("Liczba pozycji zamówienia", min_value=1, max_value=max(100, len(suggested)), step=1,
                             value=max(1, len(suggested)), key=f"{prefix}_count",
-                            help="One line per requested product/colour/size combination. Set quantity for each line.")
+                            help="Jedna pozycja dla każdej kombinacji produktu, koloru i rozmiaru. Ustaw ilość dla każdej pozycji.")
     product_map = {p["id"]: p for p in products}
     ids = list(product_map)
     corrected = []
     for index in range(int(count)):
         candidate = suggested[index] if index < len(suggested) and isinstance(suggested[index], dict) else {}
         key = f"{prefix}_line_{index}"
-        st.markdown(f"**Order line {index + 1}**")
+        st.markdown(f"**Pozycja zamówienia {index + 1}**")
         initial_id = candidate.get("product_id")
-        product_id = st.selectbox("Product", ids, index=ids.index(initial_id) if initial_id in ids else None,
+        product_id = st.selectbox("Produkt", ids, index=ids.index(initial_id) if initial_id in ids else None,
                                   format_func=lambda pid: product_map[pid]["name"], key=f"{key}_product",
-                                  placeholder="Choose product")
+                                  placeholder="Wybierz produkt")
         colour, size = None, None
         if product_id in product_map:
             product = product_map[product_id]
@@ -1253,29 +1322,29 @@ def manual_review_controls(analysis, review):
             if product["has_colours"]:
                 colours = [v["colour"] for v in product["variants"]]
                 initial_colour = next((c for c in colours if standard_colour(c) == standard_colour(candidate.get("colour"))), None)
-                colour = st.selectbox("Colour", colours, index=colours.index(initial_colour) if initial_colour in colours else None,
-                                      key=f"{key}_{product_id}_colour", placeholder="Choose colour")
+                colour = st.selectbox("Kolor", colours, index=colours.index(initial_colour) if initial_colour in colours else None,
+                                      key=f"{key}_{product_id}_colour", placeholder="Wybierz kolor")
                 variant = next((v for v in product["variants"] if v["colour"] == colour), None)
             if product["has_sizes"] and variant is not None:
                 sizes = variant["sizes"]
                 initial_size = standard_size(candidate.get("size"))
                 variant_key = hashlib.sha256(str(colour).encode()).hexdigest()[:12]
-                size = st.selectbox("Size", sizes, index=sizes.index(initial_size) if initial_size in sizes else None,
-                                    key=f"{key}_{product_id}_{variant_key}_size", placeholder="Choose size")
+                size = st.selectbox("Rozmiar", sizes, index=sizes.index(initial_size) if initial_size in sizes else None,
+                                    key=f"{key}_{product_id}_{variant_key}_size", placeholder="Wybierz rozmiar")
         initial_qty = candidate.get("quantity")
-        quantity = st.number_input("Quantity", min_value=1, step=1,
+        quantity = st.number_input("Ilość", min_value=1, step=1,
                                    value=initial_qty if type(initial_qty) is int and initial_qty > 0 else 1,
                                    key=f"{key}_qty")
         corrected.append({"product_id": product_id, "colour": colour, "size": size, "quantity": int(quantity)})
     _, errors = validate_order_items(corrected, products)
     if errors:
-        st.caption("Complete all required fields before approving.")
-    confirmed = st.checkbox("I have confirmed this is a new purchase and all corrected items and quantities are correct.",
+        st.caption("Uzupełnij wszystkie wymagane pola przed zatwierdzeniem.")
+    confirmed = st.checkbox("Potwierdzam, że jest to nowe zamówienie, a wszystkie poprawione pozycje i ilości są prawidłowe.",
                             key=f"{prefix}_confirmed")
-    reason = st.text_input("Reason (optional)", placeholder="e.g. Duplicate or not an order", key=f"{prefix}_reason")
+    reason = st.text_input("Powód (opcjonalnie)", placeholder="np. duplikat lub brak zamówienia", key=f"{prefix}_reason")
     approve_col, delete_col = st.columns([2, 3])
     with approve_col:
-        if st.button("Add back to Customer Summary", type="primary", key=f"{prefix}_approve",
+        if st.button("Dodaj do podsumowania klientów", type="primary", key=f"{prefix}_approve",
                      disabled=bool(errors) or not confirmed):
             error = approve_review_order(results, products, approvals, selected, corrected, flags, analysis.get("deleted_orders"))
             if error:
@@ -1294,22 +1363,22 @@ def undo_controls(analysis):
         return
     entries = dict(unique_results(analysis["results"]))
     product_map = {p["id"]: p["name"] for p in analysis["products"]}
-    with st.expander(f"↩ Manually approved orders ({len(approvals)})"):
-        st.caption("Undo returns the entire comment to review and removes its approved quantities from all tables.")
+    with st.expander(f"↩ Zamówienia zatwierdzone ręcznie ({len(approvals)})"):
+        st.caption("Cofnięcie zatwierdzenia przywraca cały komentarz do weryfikacji i usuwa zatwierdzone ilości ze wszystkich tabel.")
         for key, items in list(approvals.items()):
             entry = entries.get(key, {})
-            st.write(f"{entry.get('author_name') or 'Unknown customer'} — {entry.get('text') or ''}")
-            st.dataframe(pd.DataFrame([{"Product": product_map.get(i["product_id"], i["product_id"]),
-                                       "Colour": i["colour"] or "", "Size": i["size"] or "", "Quantity": i["quantity"]} for i in items]),
+            st.write(f"{entry.get('author_name') or 'Nieznany klient'} — {entry.get('text') or ''}")
+            st.dataframe(polish_frame(pd.DataFrame([{"Product": product_map.get(i["product_id"], i["product_id"]),
+                                       "Colour": i["colour"] or "", "Size": i["size"] or "", "Quantity": i["quantity"]} for i in items])),
                          hide_index=True, use_container_width=True)
-            if st.button("Return to review", key=f"undo_{analysis['run_id']}_{hashlib.sha256(key.encode()).hexdigest()[:20]}"):
+            if st.button("Przywróć do weryfikacji", key=f"undo_{analysis['run_id']}_{hashlib.sha256(key.encode()).hexdigest()[:20]}"):
                 undo_review_approval(analysis["manual_approvals"], key, analysis.get("manual_flags"))
                 bump_review_revision(analysis, key)
                 st.rerun()
 
 
 # --------------------------------------------------
-# Printing for Packing — no AI or order-session changes
+# Lista do pakowania — no AI or order-session changes
 # --------------------------------------------------
 PACKING_COLUMNS = ["Customer", "Product Ordered", "Item Description", "Size", "Colour", "Packed"]
 PACKING_FIELDS = PACKING_COLUMNS[:-1]
@@ -1320,7 +1389,10 @@ PACKING_REQUIRED_FIELDS = [c for c in PACKING_FIELDS if c != "Item Description"]
 def packing_sheet(book, name):
     """Read literal text (including sizes such as NA) from an exported sheet."""
     frame = book.parse(name, dtype=str, keep_default_na=False)
-    frame.columns = [str(c).strip() for c in frame.columns]
+    aliases = {label.casefold(): key for key, label in POLISH_COLUMNS.items()}
+    frame.columns = [aliases.get(str(c).strip().casefold(), str(c).strip()) for c in frame.columns]
+    if frame.columns.duplicated().any():
+        raise ValueError("Arkusz zawiera powtarzające się nazwy kolumn.")
     return frame.loc[frame.apply(lambda row: any(str(v).strip() for v in row), axis=1)].copy()
 
 
@@ -1331,7 +1403,7 @@ def packing_quantity(value):
             return int(number)
     except (InvalidOperation, ValueError, OverflowError):
         pass
-    raise ValueError(f"Invalid quantity {value!r}; expected a positive whole number.")
+    raise ValueError(f"Nieprawidłowa ilość {value!r}; wymagana jest dodatnia liczba całkowita.")
 
 
 def packing_text(value):
@@ -1359,13 +1431,19 @@ def read_packing_workbook(data):
     warnings = []
     comment_ids = set()
     with pd.ExcelFile(io.BytesIO(data), engine="openpyxl") as book:
-        names = {name.strip().casefold(): name for name in book.sheet_names}
+        sheet_aliases = {label.casefold(): key.casefold() for key, label in POLISH_SHEETS.items()}
+        names = {}
+        for name in book.sheet_names:
+            key = sheet_aliases.get(name.strip().casefold(), name.strip().casefold())
+            if key in names:
+                raise ValueError("Plik zawiera powtarzające się arkusze zamówień w różnych wersjach językowych.")
+            names[key] = name
         summary = None
         if "customer summary" in names:
             summary = packing_sheet(book, names["customer summary"])
             missing = set(PACKING_REQUIRED_FIELDS) - set(summary.columns)
             if missing:
-                raise ValueError("Customer Summary is missing: " + ", ".join(sorted(missing)))
+                raise ValueError("W arkuszu Podsumowanie klientów brakuje kolumn: " + ", ".join(POLISH_COLUMNS.get(c, c) for c in sorted(missing)))
         detail = None
         for candidate in ("order details", "customer orders"):
             if candidate not in names:
@@ -1375,15 +1453,15 @@ def read_packing_workbook(data):
                 detail = possible
                 break
             if candidate == "order details":
-                raise ValueError("Order Details is missing required packing or Quantity columns.")
+                raise ValueError("W arkuszu Szczegóły zamówień brakuje wymaganych kolumn do pakowania lub kolumny Ilość.")
         if summary is None and detail is None:
-            raise ValueError("No Customer Summary or compatible detailed Customer Orders sheet found.")
+            raise ValueError("Nie znaleziono arkusza Podsumowanie klientów ani zgodnego arkusza ze szczegółami zamówień klientów.")
         if detail is not None:
             if "Comment ID" in detail:
                 comment_ids = {packing_text(v) for v in detail["Comment ID"] if packing_text(v)}
             if summary is None:
                 summary = detail.copy()
-                warnings.append("Older export: using the approved detailed Customer Orders sheet instead of Customer Summary.")
+                warnings.append("Starszy eksport: użyto szczegółowego arkusza zatwierdzonych zamówień klientów zamiast podsumowania klientów.")
             # Include shared identity/comment metadata to avoid matching different
             # customers or comments merely because the display names are the same.
             match_columns = PACKING_REQUIRED_FIELDS + [c for c in ("Customer Profile URL", "Comment", "Timestamp", "Item Description")
@@ -1396,52 +1474,52 @@ def read_packing_workbook(data):
             for _, row in summary.iterrows():
                 key = packing_key(row, match_columns)
                 if not quantities[key]:
-                    raise ValueError("Customer Summary and approved order details do not match. Re-export or correct this workbook.")
+                    raise ValueError("Podsumowanie klientów i szczegóły zatwierdzonych zamówień nie są zgodne. Wyeksportuj dane ponownie lub popraw plik.")
                 quantity, description = quantities[key].popleft()
                 line_quantities.append(quantity)
                 detail_descriptions.append(description)
             if any(quantities.values()):
-                raise ValueError("Approved order details contain lines missing from Customer Summary.")
+                raise ValueError("W szczegółach zatwierdzonych zamówień są pozycje, których brakuje w podsumowaniu klientów.")
             if "Item Description" not in summary.columns:
                 summary = summary.assign(**{"Item Description": detail_descriptions})
         elif "Quantity" in summary.columns:
             line_quantities = [packing_quantity(v) for v in summary["Quantity"]]
         else:
             line_quantities = [1] * len(summary)
-            warnings.append("No detailed quantities found. One unit per summary row is used only after checking Supplier Summary totals.")
+            warnings.append("Brak szczegółowych ilości. Przyjęto jedną sztukę na wiersz podsumowania wyłącznie po sprawdzeniu ilości w zamówieniach do dostawcy.")
 
         # Check grouped quantities, not only the grand total: a mismatch could
         # otherwise silently produce the wrong number of items for a variant.
         expected = Counter()
         for (_, row), quantity in zip(summary.iterrows(), line_quantities):
             if not packing_text(row["Product Ordered"]):
-                raise ValueError("An approved order has a blank product name.")
+                raise ValueError("Zatwierdzone zamówienie zawiera pustą nazwę produktu.")
             expected[packing_key(row, ["Product Ordered", "Size", "Colour"])] += quantity
         if "supplier summary" in names:
             supplier = packing_detail_view(packing_sheet(book, names["supplier summary"]))
             if not set(["Product Ordered", "Size", "Colour", "Quantity"]).issubset(supplier.columns):
-                raise ValueError("Supplier Summary is missing required quantity columns.")
+                raise ValueError("W arkuszu Zamówienia do dostawcy brakuje wymaganych kolumn z ilościami.")
             actual = Counter()
             for _, row in supplier.iterrows():
                 product = packing_text(row["Product Ordered"])
                 # Current exports have a financial footer, not an order line.
-                if product.casefold() in ("total order value", "total order value (incomplete)") and not packing_text(row["Quantity"]):
+                if product.casefold() in {label.casefold() for label in (*POLISH_TOTAL_LABELS, *POLISH_TOTAL_LABELS.values())} and not packing_text(row["Quantity"]):
                     continue
                 actual[packing_key(row, ["Product Ordered", "Size", "Colour"])] += packing_quantity(row["Quantity"])
             if actual != expected:
-                raise ValueError("Packing quantities do not match Supplier Summary. Check the export before printing.")
+                raise ValueError("Ilości do pakowania nie zgadzają się z zamówieniami do dostawcy. Sprawdź eksport przed wydrukiem.")
         elif detail is None and "Quantity" not in summary.columns:
-            raise ValueError("Cannot verify quantities: this file has neither order details nor Supplier Summary. Please re-export with quantities.")
+            raise ValueError("Nie można zweryfikować ilości: plik nie zawiera szczegółów zamówień ani zamówień do dostawcy. Wyeksportuj dane ponownie z ilościami.")
         rows = []
         for (_, row), quantity in zip(summary.iterrows(), line_quantities):
             record = {c: packing_text(row.get(c, "")) for c in PACKING_FIELDS}
             record["Packed"] = ""
             rows.extend(record.copy() for _ in range(quantity))
         if any(not row["Customer"] for row in rows):
-            warnings.append("Some approved items have no customer name. They are listed last; check these before packing.")
+            warnings.append("Niektóre zatwierdzone pozycje nie mają nazwy klienta. Umieszczono je na końcu listy; sprawdź je przed pakowaniem.")
         missing_descriptions = sum(not row["Item Description"] for row in rows)
         if missing_descriptions:
-            warnings.append(f"{missing_descriptions} physical item(s) have no Item Description in the export. Their descriptions are left blank; check these before packing.")
+            warnings.append(f"Liczba sztuk bez opisu produktu w eksporcie: {missing_descriptions}. Opisy pozostawiono puste; sprawdź je przed pakowaniem.")
     return rows, warnings, comment_ids
 
 
@@ -1465,7 +1543,7 @@ def combine_packing_files(files):
     for name, data in files:
         digest = hashlib.sha256(data).hexdigest()
         if digest in seen:
-            warnings.append(f"{name}: identical file already uploaded; skipped.")
+            warnings.append(f"{name}: pominięto identyczny, wcześniej wczytany plik.")
             continue
         seen.add(digest)
         try:
@@ -1475,7 +1553,7 @@ def combine_packing_files(files):
             continue
         overlap = ids & previous_ids
         if overlap:
-            errors.append(f"{name}: {len(overlap)} approved comment ID(s) also occur in another uploaded workbook. Remove the older or overlapping export to avoid double packing.")
+            errors.append(f"{name}: liczba identyfikatorów zatwierdzonych komentarzy powtarzających się w innym pliku: {len(overlap)}. Usuń starszy lub pokrywający się eksport, aby uniknąć podwójnego pakowania.")
             continue
         previous_ids.update(ids)
         rows.extend(items)
@@ -1506,7 +1584,7 @@ def packing_pdf_font():
                     return "PackingUnicode"
             except Exception:
                 continue
-    raise RuntimeError("No Polish-compatible PDF font found. Install DejaVu Sans or Arial, or set PACKING_FONT_PATH to a Unicode .ttf file. On Streamlit Cloud include fonts-dejavu-core in packages.txt.")
+    raise RuntimeError("Nie znaleziono czcionki PDF obsługującej polskie znaki. Zainstaluj DejaVu Sans lub Arial albo ustaw PACKING_FONT_PATH na plik Unicode .ttf. W Streamlit Cloud dodaj fonts-dejavu-core do packages.txt.")
 
 
 def create_packing_pdf(frame, file_count):
@@ -1521,23 +1599,23 @@ def create_packing_pdf(frame, file_count):
     from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, TableStyle
 
     if frame.empty:
-        raise ValueError("No approved items to print.")
+        raise ValueError("Brak zatwierdzonych pozycji do wydruku.")
     font = packing_pdf_font()
     glyphs = pdfmetrics.getFont(font).face.charToGlyph
     unsupported = {c for value in frame[PACKING_FIELDS].to_numpy().flat for c in str(value)
                    if not c.isspace() and ord(c) not in glyphs}
     if unsupported:
-        raise ValueError("The PDF font cannot print these characters: " + " ".join(sorted(unsupported)) +
-                         ". Use PACKING_FONT_PATH to select a compatible font.")
+        raise ValueError("Czcionka PDF nie obsługuje następujących znaków: " + " ".join(sorted(unsupported)) +
+                         ". Ustaw PACKING_FONT_PATH, aby wybrać zgodną czcionkę.")
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=30, rightMargin=30,
-                            topMargin=86, bottomMargin=45, title="Customer Packing List",
-                            author="Facebook AI Comment Reader")
+                            topMargin=86, bottomMargin=45, title="Lista do pakowania zamówień",
+                            author="Zamówienia z Facebooka – AI")
     normal = ParagraphStyle("PackingCell", fontName=font, fontSize=9.5, leading=13, splitLongWords=True)
     header = ParagraphStyle("PackingHeader", fontName=font, fontSize=9, leading=12, alignment=0)
     customer_count = frame.loc[frame["Customer"] != "", "Customer"].str.casefold().nunique()
     total = len(frame)
-    table_data = [[Paragraph(escape(c), header) for c in PACKING_COLUMNS]]
+    table_data = [[Paragraph(escape(POLISH_COLUMNS[c]), header) for c in PACKING_COLUMNS]]
     group_starts = []
     last_name = None
     for i, row in enumerate(frame[PACKING_FIELDS].itertuples(index=False, name=None), 1):
@@ -1549,7 +1627,7 @@ def create_packing_pdf(frame, file_count):
         tick.add(Rect(1, 1, 11, 11, strokeColor=colors.black, strokeWidth=0.8, fillColor=None))
         table_data.append([Paragraph(escape(str(value)).replace("\n", "<br/>"), normal) for value in row] + [tick])
     width = doc.width - 12  # account for the default frame padding
-    table = LongTable(table_data, colWidths=[width * x for x in (0.23, 0.19, 0.30, 0.075, 0.12, 0.085)],
+    table = LongTable(table_data, colWidths=[width * x for x in (0.22, 0.18, 0.28, 0.10, 0.10, 0.12)],
                       repeatRows=1, hAlign="CENTER", splitByRow=1)
     commands = [("GRID", (0, 0), (-1, -1), 0.35, colors.black),
                 ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eeeeee")),
@@ -1576,18 +1654,18 @@ def create_packing_pdf(frame, file_count):
             for state in self._page_states:
                 self.__dict__.update(state)
                 self.setFont(font, 8)
-                self.drawString(36, 27, f"Total items to pack: {total}")
-                self.drawRightString(A4[0] - 36, 27, f"Page {self._pageNumber} of {count}")
+                self.drawString(36, 27, f"Łącznie do spakowania: {total} szt.")
+                self.drawRightString(A4[0] - 36, 27, f"Strona {self._pageNumber} z {count}")
                 super().showPage()
             super().save()
 
     def page_header(c, _doc):
         c.saveState()
         c.setFont(font, 17)
-        c.drawCentredString(A4[0] / 2, A4[1] - 36, "CUSTOMER PACKING LIST")
+        c.drawCentredString(A4[0] / 2, A4[1] - 36, "LISTA DO PAKOWANIA ZAMÓWIEŃ")
         c.setFont(font, 9)
         c.drawCentredString(A4[0] / 2, A4[1] - 53,
-                            f"{file_count} supplier file(s)  |  {customer_count} distinct customer name(s)  |  {total} items")
+                            f"Liczba plików: {file_count}  |  Unikalne nazwy klientów: {customer_count}  |  Sztuk: {total}")
         c.restoreState()
 
     doc.build([table], onFirstPage=page_header, onLaterPages=page_header, canvasmaker=NumberedCanvas)
@@ -1595,9 +1673,9 @@ def create_packing_pdf(frame, file_count):
 
 
 def printing_for_packing():
-    st.header("Printing for Packing")
-    st.caption("Upload previous supplier Excel exports. Each physical item gets its own line and empty tick box. No AI is used.")
-    uploads = st.file_uploader("Upload Supplier Orders Excel files", type=["xlsx"],
+    st.header("Lista do pakowania")
+    st.caption("Wczytaj wcześniej wyeksportowane pliki Excel z zamówieniami do dostawcy. Każda sztuka otrzyma osobny wiersz i pole do odhaczenia. Ta funkcja nie korzysta z AI.")
+    uploads = st.file_uploader("Wczytaj pliki Excel z zamówieniami do dostawcy", type=["xlsx"],
                                accept_multiple_files=True, key="packing_uploads")
     if not uploads:
         return
@@ -1607,42 +1685,42 @@ def printing_for_packing():
     for message in errors:
         st.error(message)
     if errors:
-        st.info("Resolve the file errors before printing so the packing list is not incomplete or duplicated.")
+        st.info("Popraw błędy w plikach przed wydrukiem, aby lista nie zawierała braków ani duplikatów.")
         return
     c1, c2, c3 = st.columns(3)
-    c1.metric("Files included", count)
-    c2.metric("Distinct customer names", frame.loc[frame["Customer"] != "", "Customer"].str.casefold().nunique())
-    c3.metric("Items to pack", len(frame))
+    c1.metric("Wczytane pliki", count)
+    c2.metric("Unikalne nazwy klientów", frame.loc[frame["Customer"] != "", "Customer"].str.casefold().nunique())
+    c3.metric("Sztuki do spakowania", len(frame))
     if frame.empty:
-        st.info("No approved items found in the uploaded files.")
+        st.info("Nie znaleziono zatwierdzonych pozycji we wczytanych plikach.")
         return
-    st.dataframe(frame, use_container_width=True, hide_index=True)
+    st.dataframe(polish_frame(frame), use_container_width=True, hide_index=True)
     try:
         pdf = create_packing_pdf(frame, count)
     except ImportError:
-        st.error("PDF generation requires ReportLab. Run: python -m pip install reportlab")
+        st.error("Generowanie PDF wymaga biblioteki ReportLab. Uruchom: python -m pip install reportlab")
         return
     except Exception as exc:
-        st.error(f"Could not create packing PDF: {exc}")
+        st.error(f"Nie udało się utworzyć listy do pakowania w PDF: {exc}")
         return
-    st.download_button("Download Packing List (PDF)", pdf, file_name="customer_packing_list.pdf",
+    st.download_button("Pobierz listę do pakowania (PDF)", pdf, file_name="lista_do_pakowania.pdf",
                        mime="application/pdf", key="packing_pdf_download", type="primary")
 
 
 def order_collection():
-    st.caption("Enter advertised items, upload Facebook comments and prepare supplier orders. Nothing is sent to a supplier.")
+    st.caption("Wprowadź oferowane produkty, wczytaj komentarze z Facebooka i przygotuj zamówienia do dostawcy. Aplikacja nie wysyła zamówień do dostawcy.")
     with st.sidebar:
-        st.header("AI settings")
+        st.header("Ustawienia AI")
         model = st.text_input("Model", value="gpt-4.1-mini")
         api_key = os.getenv("OPENAI_API_KEY", "").strip()
         if api_key:
-            st.success("API key configured")
+            st.success("Klucz API skonfigurowany")
         else:
-            api_key = st.text_input("OpenAI API key", type="password")
-        st.caption("Product information and comments are sent to OpenAI for interpretation. Keep your key private.")
+            api_key = st.text_input("Klucz API OpenAI", type="password")
+        st.caption("Informacje o produktach i komentarze są wysyłane do OpenAI w celu analizy. Nie udostępniaj swojego klucza API.")
 
     post_description, products, product_errors = product_inputs()
-    upload = st.file_uploader("Upload Facebook scraper Excel (.xlsx)", type=["xlsx"])
+    upload = st.file_uploader("Wczytaj plik Excel z komentarzami z Facebooka (.xlsx)", type=["xlsx"])
     if upload is None:
         st.session_state.pop("upload_signature", None)
         st.session_state.pop("analysis", None)
@@ -1654,35 +1732,35 @@ def order_collection():
     try:
         comments = read_excel(upload)
     except Exception as exc:
-        st.error(f"Could not read the Excel file: {exc}")
+        st.error(f"Nie udało się odczytać pliku Excel: {exc}")
         return
-    st.success(f"{len(comments)} comments loaded")
+    st.success(f"Wczytane komentarze: {len(comments)}")
     missing_identity = sum(c["identity_source"] == "Unverified" for c in comments)
     if missing_identity:
-        st.warning(f"{missing_identity} comments have no Facebook author ID or profile URL. They will not be merged by name.")
-    with st.expander("Preview imported comments"):
-        st.dataframe(comments, use_container_width=True, hide_index=True)
+        st.warning(f"Liczba komentarzy bez identyfikatora autora lub linku do profilu na Facebooku: {missing_identity}. Nie będą łączone na podstawie nazwy klienta.")
+    with st.expander("Podgląd wczytanych komentarzy"):
+        st.dataframe(polish_frame(comments), use_container_width=True, hide_index=True)
     if not comments:
-        st.info("No non-empty comments found in this file.")
+        st.info("Nie znaleziono komentarzy z treścią w tym pliku.")
         return
     # Default to all comments to avoid accidentally analysing only the first ten.
-    limit = st.number_input("Number of comments to analyse", min_value=1, max_value=len(comments),
+    limit = st.number_input("Liczba komentarzy do analizy", min_value=1, max_value=len(comments),
                             value=len(comments), step=1, key=f"limit_{upload_signature[1]}")
     signature = json.dumps({"upload": upload_signature, "description": post_description,
                             "products": products, "model": model, "limit": int(limit)}, ensure_ascii=False, sort_keys=True)
     prior = st.session_state.get("analysis")
     reset_confirmed = True
     if prior and (prior.get("manual_approvals") or prior.get("manual_flags") or prior.get("deleted_orders")):
-        st.warning("A new analysis clears manual approvals, returned-to-review flags and deleted-order records. Export your current results first if needed.")
-        reset_confirmed = st.checkbox("I understand that re-analysis clears manual corrections, flags and deleted-order records.", key=f"reset_{prior.get('run_id', 'old')}")
-    if st.button("Analyse comments with AI", type="primary", disabled=bool(product_errors) or not reset_confirmed):
+        st.warning("Nowa analiza usuwa ręczne zatwierdzenia, oznaczenia do weryfikacji i rejestr usuniętych zamówień. W razie potrzeby najpierw wyeksportuj bieżące wyniki.")
+        reset_confirmed = st.checkbox("Rozumiem, że ponowna analiza usuwa ręczne poprawki, oznaczenia do weryfikacji i rejestr usuniętych zamówień.", key=f"reset_{prior.get('run_id', 'old')}")
+    if st.button("Analizuj komentarze za pomocą AI", type="primary", disabled=bool(product_errors) or not reset_confirmed):
         if not api_key:
-            st.error("Enter your OpenAI API key in the sidebar.")
+            st.error("Wprowadź klucz API OpenAI w panelu bocznym.")
         else:
             try:
                 client = OpenAI(api_key=api_key)
             except Exception as exc:
-                st.error(f"Could not initialise OpenAI: {exc}")
+                st.error(f"Nie udało się zainicjować połączenia z OpenAI: {exc}")
                 return
             outputs = []
             progress = st.progress(0)
@@ -1705,82 +1783,82 @@ def order_collection():
     if not analysis:
         return
     if product_errors or analysis["signature"] != signature:
-        st.warning("Product information or analysis settings changed. Analyse comments again before viewing or exporting orders.")
+        st.warning("Zmieniono informacje o produktach lub ustawienia analizy. Przeanalizuj komentarze ponownie przed wyświetleniem lub eksportem zamówień.")
         return
     analysis.setdefault("run_id", uuid.uuid4().hex)
     results = analysis["results"]
-    with st.expander("AI interpretations", expanded=False):
-        interpretations = pd.DataFrame(results)
+    with st.expander("Interpretacje AI", expanded=False):
+        interpretations = polish_frame(results)
         st.dataframe(interpretations, use_container_width=True, hide_index=True)
-        st.download_button("Download interpretations (CSV)", excel_safe(interpretations).to_csv(index=False).encode("utf-8-sig"),
-                           file_name="ai_comment_interpretations.csv", mime="text/csv")
+        st.download_button("Pobierz interpretacje (CSV)", excel_safe(interpretations).to_csv(index=False).encode("utf-8-sig"),
+                           file_name="interpretacje_komentarzy_ai.csv", mime="text/csv")
     summary, details, review, customer_summary, customer_totals = build_order_tables(
         results, analysis["products"], analysis.get("manual_approvals"), analysis.get("manual_flags"), analysis.get("deleted_orders"))
     overview = sales_overview(customer_totals)
     st.divider()
-    st.header("Order management")
+    st.header("Zarządzanie zamówieniami")
     notice = analysis.pop("review_notice", None)
     if notice:
         st.success(notice)
     c1, c2, c3 = st.columns(3)
-    c1.metric("Customers", overview["customers"])
-    c2.metric("Total units", overview["units"])
+    c1.metric("Klienci", overview["customers"])
+    c2.metric("Łączna liczba sztuk", overview["units"])
     total_value = overview["total_sales_value"]
-    total_label = "Price missing" if total_value is None else f"£{total_value:,.2f}"
-    c3.metric("Total sales value", total_label)
+    total_label = "Brak ceny" if total_value is None else f"£{total_value:,.2f}"
+    c3.metric("Łączna wartość sprzedaży", total_label)
     if overview["unpriced_units"]:
-        st.warning(f"{overview['unpriced_units']} approved unit(s) have no price. Known subtotal: £{overview['known_subtotal']:,.2f}. Full sales value is unknown.")
-    st.caption("Sales value uses configured selling prices, not supplier purchase costs or payments received.")
-    profile_config = {"Profile URL": st.column_config.LinkColumn("Facebook profile")}
+        st.warning(f"Liczba zatwierdzonych sztuk bez ceny: {overview['unpriced_units']}. Suma znanych cen: £{overview['known_subtotal']:,.2f}. Pełna wartość sprzedaży jest nieznana.")
+    st.caption("Wartość sprzedaży obliczana jest na podstawie wprowadzonych cen sprzedaży, a nie kosztów zakupu u dostawcy ani otrzymanych płatności.")
+    profile_config = {POLISH_COLUMNS["Profile URL"]: st.column_config.LinkColumn("Profil na Facebooku")}
     money_config = money_column_config()
-    tab_summary, tab_orders, tab_supplier = st.tabs(["Customer Summary", "Customer Orders", "Supplier Orders"])
+    tab_summary, tab_orders, tab_supplier = st.tabs(["Podsumowanie klientów", "Zamówienia klientów", "Zamówienia do dostawcy"])
     with tab_summary:
-        st.caption("Approved order lines grouped by Facebook identity. Timestamp is the original comment time (source timezone).")
-        st.dataframe(customer_summary, use_container_width=True, hide_index=True,
-                     column_config={"Customer Profile URL": st.column_config.LinkColumn("Customer Profile URL")})
+        st.caption("Zatwierdzone pozycje zamówień pogrupowane według konta na Facebooku. Data i godzina pochodzą z oryginalnego komentarza (źródłowa strefa czasowa).")
+        st.dataframe(polish_frame(customer_summary), use_container_width=True, hide_index=True,
+                     column_config={POLISH_COLUMNS["Customer Profile URL"]: st.column_config.LinkColumn(POLISH_COLUMNS["Customer Profile URL"])})
         return_to_review_controls(analysis)
     with tab_orders:
-        st.caption("One row per Facebook customer. Identical product variants are combined; listed prices are line totals.")
+        st.caption("Jeden wiersz na klienta z Facebooka. Identyczne warianty produktów są łączone; podane ceny to wartości całych pozycji.")
         orders = customer_orders_view(customer_totals)
         # Mandatory catalogue pricing normally guarantees numeric totals. Keep a
         # clear fallback for older data rather than displaying None or a false zero.
-        order_config = {"Facebook Profile": st.column_config.LinkColumn("Facebook Profile"),
-                        "Products ordered": st.column_config.TextColumn("Products ordered", width="large"),
+        order_config = {POLISH_COLUMNS["Facebook Profile"]: st.column_config.LinkColumn(POLISH_COLUMNS["Facebook Profile"]),
+                        POLISH_COLUMNS["Products ordered"]: st.column_config.TextColumn(POLISH_COLUMNS["Products ordered"], width="large"),
                         **money_config}
         if orders["Total spend (£)"].isna().any():
-            orders["Total spend (£)"] = orders["Total spend (£)"].map(lambda v: "Price missing" if pd.isna(v) else f"£{v:,.2f}")
-            order_config["Total spend (£)"] = st.column_config.TextColumn("Total spend (£)")
-        st.dataframe(orders, use_container_width=True, hide_index=True, column_config=order_config)
-        st.metric("Total customer spend", total_label)
+            orders["Total spend (£)"] = orders["Total spend (£)"].map(lambda v: "Brak ceny" if pd.isna(v) else f"£{v:,.2f}")
+            order_config[POLISH_COLUMNS["Total spend (£)"]] = st.column_config.TextColumn(POLISH_COLUMNS["Total spend (£)"])
+        st.dataframe(polish_frame(orders), use_container_width=True, hide_index=True, column_config=order_config)
+        st.metric("Łączna wartość zakupów klientów", total_label)
     with tab_supplier:
-        show_prices = st.checkbox("Show prices", value=False, key="supplier_show_prices")
+        show_prices = st.checkbox("Pokaż ceny", value=False, key="supplier_show_prices")
         columns = ["Product", "Colour", "Size", "Quantity"]
         if show_prices:
             columns += ["Unit price (£)", "Total value (£)"]
-        st.dataframe(summary[columns], use_container_width=True, hide_index=True, column_config=money_config)
+        st.dataframe(polish_frame(summary[columns]), use_container_width=True, hide_index=True, column_config=money_config)
         s1, s2 = st.columns(2)
-        s1.metric("Total units", overview["units"])
-        s2.metric("Total order value", total_label)
-    with st.expander(f"🔎 View orders needing review ({len(review)})", expanded=False):
-        st.caption("Manually flagged comments, incomplete or unavailable orders, questions, ambiguous comments, changes, cancellations, other comments and AI errors are excluded from supplier totals until approved where eligible.")
+        s1.metric("Łączna liczba sztuk", overview["units"])
+        s2.metric("Łączna wartość zamówień", total_label)
+    with st.expander(f"🔎 Zamówienia do weryfikacji ({len(review)})", expanded=False):
+        st.caption("Komentarze oznaczone ręcznie, niekompletne lub niedostępne zamówienia, pytania, niejednoznaczne komentarze, zmiany, anulowania, inne komentarze i błędy AI nie są uwzględniane w zamówieniach do dostawcy, dopóki nie zostaną zatwierdzone, jeśli jest to możliwe.")
         if review.empty:
-            st.success("No comments need review.")
+            st.success("Żaden komentarz nie wymaga weryfikacji.")
         else:
-            st.dataframe(review, use_container_width=True, hide_index=True, column_config=profile_config)
+            st.dataframe(polish_frame(review), use_container_width=True, hide_index=True, column_config=profile_config)
             manual_review_controls(analysis, review)
     undo_controls(analysis)
-    st.caption("Manual approvals, flags and deleted-order records are kept for this analysis session only. Export before closing, changing uploads or re-analysing.")
+    st.caption("Ręczne zatwierdzenia, oznaczenia i rejestr usuniętych zamówień są przechowywane tylko w bieżącej sesji analizy. Wyeksportuj dane przed zamknięciem aplikacji, zmianą plików lub ponowną analizą.")
     excel_data = export_orders_excel(summary, details, review, customer_summary, customer_totals, analysis.get("deleted_orders"))
-    st.download_button("📥 Download supplier Excel", excel_data, file_name="supplier_orders.xlsx",
+    st.download_button("📥 Pobierz zamówienia do dostawcy (Excel)", excel_data, file_name="zamowienia_do_dostawcy.xlsx",
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    st.caption("Check the review list before ordering. Changes and cancellations are not applied automatically.")
+    st.caption("Sprawdź listę do weryfikacji przed złożeniem zamówienia. Zmiany i anulowania nie są stosowane automatycznie.")
 
 
 def main():
-    st.set_page_config(page_title="Facebook AI Comment Reader", page_icon="🛍️", layout="wide")
-    st.title("Facebook AI Comment Reader")
+    st.set_page_config(page_title="Zamówienia z Facebooka – AI", page_icon="🛍️", layout="wide")
+    st.title("Zamówienia z Facebooka – AI")
     st.markdown('<style>div[class*="st-key-delete_order_"] button[kind="primary"] {background-color:#c62828;color:white;border-color:#c62828;} div[class*="st-key-delete_order_"] button[kind="primary"]:disabled {opacity:0.45;}</style>', unsafe_allow_html=True)
-    collection_tab, packing_tab = st.tabs(["Order Collection", "Printing for Packing"])
+    collection_tab, packing_tab = st.tabs(["Zbieranie zamówień", "Lista do pakowania"])
     # Both tabs are rendered so switching views does not discard the existing
     # order widgets or manual approval/deletion session state.
     with collection_tab:
